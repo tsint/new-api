@@ -27,6 +27,7 @@ func InitChannelCache() {
 	var channels []*Channel
 	DB.Find(&channels)
 	for _, channel := range channels {
+		channel.prepareModelAliases()
 		newChannelId2channel[channel.Id] = channel
 	}
 	var abilities []*Ability
@@ -47,7 +48,7 @@ func InitChannelCache() {
 		}
 		groups := strings.Split(channel.Group, ",")
 		for _, group := range groups {
-			models := strings.Split(channel.Models, ",")
+			models := channel.GetVisibleModels()
 			for _, model := range models {
 				if _, ok := newGroup2model2channels[group][model]; !ok {
 					newGroup2model2channels[group][model] = make([]int, 0)
@@ -319,18 +320,14 @@ func removeChannelID(channels []int, id int) []int {
 }
 
 func CacheUpdateChannel(channel *Channel) {
-	if !common.MemoryCacheEnabled {
+	if !common.MemoryCacheEnabled || channel == nil {
 		return
 	}
+	// Publish an independent snapshot so the caller and in-flight requests keep
+	// their existing objects. Prepare all derived data before taking the write lock.
+	cachedChannel := *channel
+	cachedChannel.prepareModelAliases()
 	channelSyncLock.Lock()
 	defer channelSyncLock.Unlock()
-	if channel == nil {
-		return
-	}
-
-	println("CacheUpdateChannel:", channel.Id, channel.Name, channel.Status, channel.ChannelInfo.MultiKeyPollingIndex)
-
-	println("before:", channelsIDM[channel.Id].ChannelInfo.MultiKeyPollingIndex)
-	channelsIDM[channel.Id] = channel
-	println("after :", channelsIDM[channel.Id].ChannelInfo.MultiKeyPollingIndex)
+	channelsIDM[channel.Id] = &cachedChannel
 }

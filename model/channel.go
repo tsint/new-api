@@ -39,24 +39,25 @@ type Channel struct {
 	UsedQuota          int64   `json:"used_quota" gorm:"bigint;default:0"`
 	ModelMapping       *string `json:"model_mapping" gorm:"type:text"`
 	//MaxInputTokens     *int    `json:"max_input_tokens" gorm:"default:0"`
-	StatusCodeMapping *string `json:"status_code_mapping" gorm:"type:varchar(1024);default:''"`
-	Priority          *int64  `json:"priority" gorm:"bigint;default:0"`
-	ConcurrentTaskLimit *int64 `json:"concurrent_task_limit" gorm:"bigint;default:0"` // 渠道并发任务数上限，0=不限
-	AutoBan           *int    `json:"auto_ban" gorm:"default:1"`
-	OtherInfo         string  `json:"other_info"`
-	Tag               *string `json:"tag" gorm:"index"`
-	Setting           *string `json:"setting" gorm:"type:text"` // 渠道额外设置
-	ParamOverride     *string `json:"param_override" gorm:"type:text"`
-	HeaderOverride    *string `json:"header_override" gorm:"type:text"`
-	ModelQuotaSettings *string `json:"model_quota_settings" gorm:"type:text"` // 渠道模型组级4小时token限额配置 {"group":{"model":limit}}
-	Remark            *string `json:"remark" gorm:"type:varchar(255)" validate:"max=255"`
+	StatusCodeMapping   *string `json:"status_code_mapping" gorm:"type:varchar(1024);default:''"`
+	Priority            *int64  `json:"priority" gorm:"bigint;default:0"`
+	ConcurrentTaskLimit *int64  `json:"concurrent_task_limit" gorm:"bigint;default:0"` // 渠道并发任务数上限，0=不限
+	AutoBan             *int    `json:"auto_ban" gorm:"default:1"`
+	OtherInfo           string  `json:"other_info"`
+	Tag                 *string `json:"tag" gorm:"index"`
+	Setting             *string `json:"setting" gorm:"type:text"` // 渠道额外设置
+	ParamOverride       *string `json:"param_override" gorm:"type:text"`
+	HeaderOverride      *string `json:"header_override" gorm:"type:text"`
+	ModelQuotaSettings  *string `json:"model_quota_settings" gorm:"type:text"` // 渠道模型组级4小时token限额配置 {"group":{"model":limit}}
+	Remark              *string `json:"remark" gorm:"type:varchar(255)" validate:"max=255"`
 	// add after v0.8.5
 	ChannelInfo ChannelInfo `json:"channel_info" gorm:"type:json"`
 
 	OtherSettings string `json:"settings" gorm:"column:settings"` // 其他设置，存储azure版本等不需要检索的信息，详见dto.ChannelOtherSettings
 
 	// cache info
-	Keys []string `json:"-" gorm:"-"`
+	Keys         []string             `json:"-" gorm:"-"`
+	modelAliases *channelModelAliases `json:"-" gorm:"-"`
 }
 
 type ChannelInfo struct {
@@ -358,6 +359,11 @@ func GetChannelById(id int, selectAll bool) (*Channel, error) {
 }
 
 func BatchInsertChannels(channels []Channel) error {
+	for i := range channels {
+		if err := channels[i].ValidateModelAliases(); err != nil {
+			return err
+		}
+	}
 	if len(channels) == 0 {
 		return nil
 	}
@@ -456,6 +462,9 @@ func (channel *Channel) GetStatusCodeMapping() string {
 }
 
 func (channel *Channel) Insert() error {
+	if err := channel.ValidateModelAliases(); err != nil {
+		return err
+	}
 	var err error
 	err = DB.Create(channel).Error
 	if err != nil {
@@ -466,6 +475,9 @@ func (channel *Channel) Insert() error {
 }
 
 func (channel *Channel) Update() error {
+	if err := channel.ValidateModelAliases(); err != nil {
+		return err
+	}
 	// If this is a multi-key channel, recalculate MultiKeySize based on the current key list to avoid inconsistency after editing keys
 	if channel.ChannelInfo.IsMultiKey {
 		var keyStr string
@@ -708,6 +720,11 @@ func DisableChannelByTag(tag string) error {
 }
 
 func EditChannelByTag(tag string, newTag *string, modelMapping *string, models *string, group *string, priority *int64, weight *uint, paramOverride *string, headerOverride *string) error {
+	if models != nil {
+		if err := (&Channel{Models: *models}).ValidateModelAliases(); err != nil {
+			return err
+		}
+	}
 	updateData := Channel{}
 	shouldReCreateAbilities := false
 	updatedTag := tag

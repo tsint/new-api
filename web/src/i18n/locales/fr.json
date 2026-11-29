@@ -3794,6 +3794,7 @@
     "默认折叠侧边栏": "Réduire la barre latérale par défaut",
     "默认测试模型": "Modèle de test par défaut",
     "默认用户消息": "Bonjour",
-    "默认补全倍率": "Taux de complétion par défaut"
+    "默认补全倍率": "Taux de complétion par défaut",
+    "支持 上游模型名|别名，用户使用别名调用，上游接收原模型名；不填别名则保持原名。": "Utilisez modèle-amont|alias : les utilisateurs appellent l’alias et le fournisseur reçoit le modèle original. Sans alias, le nom reste inchangé."
   }
 }

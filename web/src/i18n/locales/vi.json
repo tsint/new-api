@@ -4327,6 +4327,7 @@
     "默认折叠侧边栏": "Mặc định thu gọn thanh bên",
     "默认测试模型": "Mô hình kiểm tra mặc định",
     "默认用户消息": "Xin chào",
-    "默认补全倍率": "Tỷ lệ hoàn thành mặc định"
+    "默认补全倍率": "Tỷ lệ hoàn thành mặc định",
+    "支持 上游模型名|别名，用户使用别名调用，上游接收原模型名；不填别名则保持原名。": "Dùng mô-hình-thượng-nguồn|bí-danh: người dùng gọi bí danh, nhà cung cấp nhận tên gốc. Không có bí danh thì giữ nguyên tên."
   }
 }

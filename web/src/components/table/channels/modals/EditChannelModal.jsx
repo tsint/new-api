@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { getChannelVisibleModels } from '../../../../helpers/channel-model-alias';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -1694,7 +1695,7 @@ const EditChannelModal = (props) => {
       typeof parsedModelMapping === 'object' &&
       !Array.isArray(parsedModelMapping)
     ) {
-      const modelSet = new Set(normalizedModels);
+      const modelSet = new Set(getChannelVisibleModels(normalizedModels));
       const missingModels = Object.keys(parsedModelMapping)
         .map((key) => (key || '').trim())
         .filter((key) => key && !modelSet.has(key));
@@ -3622,6 +3623,9 @@ const EditChannelModal = (props) => {
                     field='custom_model'
                     label={t('自定义模型名称')}
                     placeholder={t('输入自定义模型名称')}
+                    extraText={t(
+                      '支持 上游模型名|别名，用户使用别名调用，上游接收原模型名；不填别名则保持原名。',
+                    )}
                     onChange={(value) => setCustomModel(value.trim())}
                     value={customModel}
                     suffix={

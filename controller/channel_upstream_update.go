@@ -163,7 +163,8 @@ func collectPendingUpstreamModelChangesFromModels(
 	localModels = normalizeModelNames(localModels)
 	upstreamModels = normalizeModelNames(upstreamModels)
 	for _, modelName := range localModels {
-		localSet[modelName] = struct{}{}
+		upstreamName, _ := model.SplitChannelModel(modelName)
+		localSet[upstreamName] = struct{}{}
 	}
 	upstreamSet := make(map[string]struct{}, len(upstreamModels))
 	for _, modelName := range upstreamModels {
@@ -208,7 +209,8 @@ func collectPendingUpstreamModelChangesFromModels(
 		if _, ok := redirectSourceSet[modelName]; ok {
 			return false
 		}
-		_, ok := upstreamSet[modelName]
+		upstreamName, _ := model.SplitChannelModel(modelName)
+		_, ok := upstreamSet[upstreamName]
 		return !ok
 	})
 	return normalizeModelNames(pendingAdd), normalizeModelNames(pendingRemove)

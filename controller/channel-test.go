@@ -81,7 +81,7 @@ func testChannel(channel *model.Channel, testModel string, endpointType string, 
 		if channel.TestModel != nil && *channel.TestModel != "" {
 			testModel = strings.TrimSpace(*channel.TestModel)
 		} else {
-			models := channel.GetModels()
+			models := channel.GetVisibleModels()
 			if len(models) > 0 {
 				testModel = strings.TrimSpace(models[0])
 			}

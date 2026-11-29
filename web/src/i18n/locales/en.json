@@ -3825,6 +3825,7 @@
     "默认折叠侧边栏": "Default collapse sidebar",
     "默认测试模型": "Default Test Model",
     "默认用户消息": "Default User Message",
-    "默认补全倍率": "Default completion ratio"
+    "默认补全倍率": "Default completion ratio",
+    "支持 上游模型名|别名，用户使用别名调用，上游接收原模型名；不填别名则保持原名。": "Use upstream-model|alias: users call the alias and upstream receives the original model. Without an alias, the name stays unchanged."
   }
 }

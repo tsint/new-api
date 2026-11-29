@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { getChannelVisibleModels } from '../../helpers/channel-model-alias';
 import { useTranslation } from 'react-i18next';
 import {
   API,
@@ -961,11 +962,9 @@ export const useChannelsData = () => {
       return;
     }
 
-    const models = currentTestChannel.models
-      .split(',')
-      .filter((model) =>
-        model.toLowerCase().includes(modelSearchKeyword.toLowerCase()),
-      );
+    const models = getChannelVisibleModels(currentTestChannel.models).filter(
+      (model) => model.toLowerCase().includes(modelSearchKeyword.toLowerCase()),
+    );
 
     if (models.length === 0) {
       showError(t('没有找到匹配的模型'));

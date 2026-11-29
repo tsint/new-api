@@ -435,6 +435,10 @@ func validateTwoFactorAuth(twoFA *model.TwoFA, code string) bool {
 
 // validateChannel 通用的渠道校验函数
 func validateChannel(channel *model.Channel, isAdd bool) error {
+	if err := channel.ValidateModelAliases(); err != nil {
+		return err
+	}
+
 	// 校验 channel settings
 	if err := channel.ValidateSettings(); err != nil {
 		return fmt.Errorf("渠道额外设置[channel setting] 格式错误：%s", err.Error())
@@ -445,11 +449,11 @@ func validateChannel(channel *model.Channel, isAdd bool) error {
 		if channel == nil || channel.Key == "" {
 			return fmt.Errorf("channel cannot be empty")
 		}
-
-		// 检查模型名称长度是否超过 255
-		for _, m := range channel.GetModels() {
-			if len(m) > 255 {
-				return fmt.Errorf("模型名称过长: %s", m)
+		// Keep the existing length check for newly created plain model names.
+		// Persisted plain names must not be rejected during an index rebuild.
+		for _, name := range channel.GetModels() {
+			if !strings.Contains(name, "|") && len(name) > 255 {
+				return fmt.Errorf("模型名称过长: %s", name)
 			}
 		}
 	}

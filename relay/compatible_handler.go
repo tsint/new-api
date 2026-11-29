@@ -96,13 +96,15 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	var requestBody io.Reader
 
 	if passThroughGlobal || info.ChannelSetting.PassThroughBodyEnabled {
-		storage, err := common.GetBodyStorage(c)
+		storage, err := helper.GetPassThroughRequestBody(c, info)
 		if err != nil {
 			return types.NewErrorWithStatusCode(err, types.ErrorCodeReadRequestBodyFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 		}
 		if common.DebugEnabled {
-			if debugBytes, bErr := storage.Bytes(); bErr == nil {
-				println("requestBody: ", string(debugBytes))
+			if original, storageErr := common.GetBodyStorage(c); storageErr == nil {
+				if debugBytes, bErr := original.Bytes(); bErr == nil {
+					println("requestBody: ", string(debugBytes))
+				}
 			}
 		}
 		requestBody = common.ReaderOnly(storage)
