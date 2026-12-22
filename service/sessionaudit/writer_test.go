@@ -1,15 +1,12 @@
 package sessionaudit
 
 import (
-	"bufio"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/QuantumNous/new-api/common"
 )
 
 func TestBuildAuditFilePathSanitizesSessionAndModel(t *testing.T) {
@@ -64,18 +61,15 @@ func TestBuildAuditFilePathFallsBackToUserIDWhenUsernameMissing(t *testing.T) {
 	}
 }
 
-func TestWriteRequestAuditWritesJSONLWithTruncatedBodyAndRedactedHeaders(t *testing.T) {
+func TestWriteRequestAuditWritesFormattedRequestBodyOnly(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Enabled = true
 	cfg.SampleRate = 1
 	cfg.OutputDir = t.TempDir()
-	cfg.MaxRequestBodyBytes = 12
 	cfg.CaptureRequestHeaders = true
 
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer secret")
-	headers.Set("X-Trace", "trace-id")
-	headers.Set("X-Custom-Token", "secret-token")
 
 	input := WriteInput{
 		RequestID:   "req_abc",
@@ -90,7 +84,7 @@ func TestWriteRequestAuditWritesJSONLWithTruncatedBodyAndRedactedHeaders(t *test
 		ChannelID:   12,
 		Group:       "default",
 		IsStream:    true,
-		RequestBody: []byte(`{"messages":[{"role":"user","content":"hello"}]}`),
+		RequestBody: []byte(`{"model":"gpt-4o-mini","messages":[{"role":"user","content":"你好"}]}`),
 		Headers:     headers,
 		Now:         time.UnixMilli(1782144000123),
 	}
@@ -102,47 +96,46 @@ func TestWriteRequestAuditWritesJSONLWithTruncatedBodyAndRedactedHeaders(t *test
 	if filepath.Base(filepath.Dir(path)) != "huangdc" {
 		t.Fatalf("audit dir = %q, want username dir huangdc", filepath.Dir(path))
 	}
+	if !strings.HasSuffix(filepath.Base(path), ".jsonl") {
+		t.Fatalf("file name = %q, want .jsonl suffix", filepath.Base(path))
+	}
 
-	file, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("open audit file: %v", err)
+		t.Fatalf("read audit file: %v", err)
 	}
-	defer file.Close()
+	content := string(data)
+	if strings.Contains(content, "\"request_body\"") || strings.Contains(content, "Bearer secret") {
+		t.Fatalf("audit content should not wrap body in envelope or include headers:\n%s", content)
+	}
+	want := "{\n  \"model\": \"gpt-4o-mini\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"你好\"\n    }\n  ]\n}\n"
+	if content != want {
+		t.Fatalf("audit content =\n%s\nwant:\n%s", content, want)
+	}
+}
 
-	scanner := bufio.NewScanner(file)
-	if !scanner.Scan() {
-		t.Fatal("audit file should contain one JSONL line")
-	}
-	var event map[string]any
-	if err := common.Unmarshal([]byte(scanner.Text()), &event); err != nil {
-		t.Fatalf("unmarshal JSONL event: %v", err)
-	}
+func TestWriteRequestAuditTruncatesOversizedBodyBeforeFormatting(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.OutputDir = t.TempDir()
+	cfg.MaxRequestBodyBytes = 12
 
-	if event["event"] != "request" || event["request_id"] != "req_abc" || event["user_id"].(float64) != 42 {
-		t.Fatalf("unexpected event metadata: %#v", event)
+	path, err := WriteRequestAudit(cfg, WriteInput{
+		RequestID:   "req_trunc",
+		UserID:      42,
+		Username:    "huangdc",
+		Model:       "gpt-4o-mini",
+		RequestBody: []byte(`{"messages":[{"role":"user","content":"hello"}]}`),
+		Now:         time.UnixMilli(1782144000123),
+	})
+	if err != nil {
+		t.Fatalf("WriteRequestAudit error: %v", err)
 	}
-	if event["request_body"] != `{"messages":` {
-		t.Fatalf("request_body = %#v, want truncated first 12 bytes", event["request_body"])
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read audit file: %v", err)
 	}
-	if event["request_body_truncated"] != true {
-		t.Fatalf("request_body_truncated = %#v, want true", event["request_body_truncated"])
-	}
-	if event["request_body_bytes"].(float64) <= 12 {
-		t.Fatalf("request_body_bytes = %#v, want original size", event["request_body_bytes"])
-	}
-
-	eventHeaders, ok := event["headers"].(map[string]any)
-	if !ok {
-		t.Fatalf("headers missing or invalid: %#v", event["headers"])
-	}
-	if eventHeaders["Authorization"] != "[REDACTED]" {
-		t.Fatalf("Authorization header not redacted: %#v", eventHeaders["Authorization"])
-	}
-	if eventHeaders["X-Custom-Token"] != "[REDACTED]" {
-		t.Fatalf("token-like header not redacted: %#v", eventHeaders["X-Custom-Token"])
-	}
-	if eventHeaders["X-Trace"] != "trace-id" {
-		t.Fatalf("X-Trace header = %#v, want trace-id", eventHeaders["X-Trace"])
+	if string(data) != "{\"messages\":\n" {
+		t.Fatalf("truncated audit content = %q, want raw first 12 bytes", string(data))
 	}
 }
 
@@ -169,46 +162,28 @@ func TestWriteRequestAuditOmitsBodyWhenDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read audit file: %v", err)
 	}
-	var event map[string]any
-	if err := common.Unmarshal([]byte(strings.TrimSpace(string(data))), &event); err != nil {
-		t.Fatalf("unmarshal event: %v", err)
-	}
-	if _, ok := event["request_body"]; ok {
-		t.Fatalf("request_body should be omitted when capture disabled: %#v", event)
-	}
-	if event["request_body_bytes"].(float64) != float64(len(`{"secret":"value"}`)) {
-		t.Fatalf("request_body_bytes = %#v, want original body size", event["request_body_bytes"])
+	if string(data) != "{}\n" {
+		t.Fatalf("audit content = %q, want empty object when capture disabled", string(data))
 	}
 }
 
 func TestWriteRequestAuditGeneratesSessionIDWhenMissing(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.OutputDir = t.TempDir()
-	cfg.CaptureRequestBody = false
 
 	path, err := WriteRequestAudit(cfg, WriteInput{
-		UserID: 1,
-		Model:  "gpt-4o",
-		Now:    time.UnixMilli(1782144000123),
+		UserID:      1,
+		Model:       "gpt-4o",
+		RequestBody: []byte(`{"model":"gpt-4o"}`),
+		Now:         time.UnixMilli(1782144000123),
 	})
 	if err != nil {
 		t.Fatalf("WriteRequestAudit error: %v", err)
 	}
 
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read audit file: %v", err)
-	}
-	var event map[string]any
-	if err := common.Unmarshal([]byte(strings.TrimSpace(string(data))), &event); err != nil {
-		t.Fatalf("unmarshal event: %v", err)
-	}
-	sessionID, ok := event["session_id"].(string)
-	if !ok || sessionID == "" || sessionID == "session" {
-		t.Fatalf("session_id = %#v, want generated non-empty id", event["session_id"])
-	}
-	if !strings.Contains(filepath.Base(path), sessionID) {
-		t.Fatalf("path %q should contain generated session id %q", path, sessionID)
+	sessionPart := strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	if !strings.Contains(sessionPart, "_sess_") {
+		t.Fatalf("path %q should contain generated session id", path)
 	}
 }
 

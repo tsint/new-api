@@ -1,8 +1,10 @@
 package sessionaudit
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -11,11 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	"github.com/QuantumNous/new-api/common"
 )
-
-const redactedValue = "[REDACTED]"
 
 type WriteInput struct {
 	RequestID   string
@@ -93,53 +91,20 @@ func WriteRequestAudit(cfg Config, input WriteInput) (string, error) {
 		return "", err
 	}
 
-	now := input.Now
-	if now.IsZero() {
-		now = time.Now()
-	}
-	sessionID := input.SessionID
-
-	event := map[string]any{
-		"version":                1,
-		"event":                  "request",
-		"timestamp":              now.UTC().Format(time.RFC3339Nano),
-		"request_id":             input.RequestID,
-		"session_id":             sessionID,
-		"user_id":                input.UserID,
-		"username":               input.Username,
-		"token_id":               input.TokenID,
-		"token_name":             input.TokenName,
-		"model":                  input.Model,
-		"path":                   input.Path,
-		"relay_mode":             input.RelayMode,
-		"channel_id":             input.ChannelID,
-		"group":                  input.Group,
-		"is_stream":              input.IsStream,
-		"request_body_bytes":     len(input.RequestBody),
-		"request_body_truncated": false,
-	}
-
+	content := []byte("{}")
 	if cfg.CaptureRequestBody {
 		body := input.RequestBody
 		if cfg.MaxRequestBodyBytes >= 0 && int64(len(body)) > cfg.MaxRequestBodyBytes {
 			body = body[:cfg.MaxRequestBodyBytes]
-			event["request_body_truncated"] = true
 		}
-		event["request_body"] = string(body)
-	}
-	if cfg.CaptureRequestHeaders {
-		event["headers"] = sanitizeHeaders(input.Headers, cfg.RedactSensitiveHeaders)
+		content = formatRequestBody(body)
 	}
 
-	jsonLine, err := common.Marshal(event)
-	if err != nil {
-		return "", err
-	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
 		return "", err
 	}
-	if _, err := file.Write(append(jsonLine, '\n')); err != nil {
+	if _, err := file.Write(append(content, '\n')); err != nil {
 		_ = file.Close()
 		return "", err
 	}
@@ -237,28 +202,16 @@ func auditUserDirName(input WriteInput) string {
 	return fmt.Sprintf("user_%d", input.UserID)
 }
 
-func sanitizeHeaders(headers http.Header, redact bool) map[string]string {
-	result := make(map[string]string, len(headers))
-	for key, values := range headers {
-		value := strings.Join(values, ",")
-		if redact && isSensitiveHeader(key) {
-			value = redactedValue
-		}
-		result[key] = value
+func formatRequestBody(body []byte) []byte {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
+		return []byte("{}")
 	}
-	return result
-}
-
-func isSensitiveHeader(key string) bool {
-	lower := strings.ToLower(key)
-	switch lower {
-	case "authorization", "x-api-key", "cookie", "set-cookie", "new-api-user":
-		return true
-	default:
-		return strings.Contains(lower, "token") ||
-			strings.Contains(lower, "secret") ||
-			strings.Contains(lower, "key")
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, trimmed, "", "  "); err != nil {
+		return body
 	}
+	return buf.Bytes()
 }
 
 func sanitizePathComponent(value string) string {
