@@ -93,11 +93,7 @@ func WriteRequestAudit(cfg Config, input WriteInput) (string, error) {
 
 	content := []byte("{}")
 	if cfg.CaptureRequestBody {
-		body := input.RequestBody
-		if cfg.MaxRequestBodyBytes >= 0 && int64(len(body)) > cfg.MaxRequestBodyBytes {
-			body = body[:cfg.MaxRequestBodyBytes]
-		}
-		content = formatRequestBody(body)
+		content = formatRequestBody(input.RequestBody)
 	}
 
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)

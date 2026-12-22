@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/QuantumNous/new-api/common"
 )
 
 func TestBuildAuditFilePathSanitizesSessionAndModel(t *testing.T) {
@@ -114,13 +116,13 @@ func TestWriteRequestAuditWritesFormattedRequestBodyOnly(t *testing.T) {
 	}
 }
 
-func TestWriteRequestAuditTruncatesOversizedBodyBeforeFormatting(t *testing.T) {
+func TestWriteRequestAuditDoesNotTruncateLargeBody(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.OutputDir = t.TempDir()
 	cfg.MaxRequestBodyBytes = 12
 
 	path, err := WriteRequestAudit(cfg, WriteInput{
-		RequestID:   "req_trunc",
+		RequestID:   "req_full",
 		UserID:      42,
 		Username:    "huangdc",
 		Model:       "gpt-4o-mini",
@@ -134,8 +136,9 @@ func TestWriteRequestAuditTruncatesOversizedBodyBeforeFormatting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read audit file: %v", err)
 	}
-	if string(data) != "{\"messages\":\n" {
-		t.Fatalf("truncated audit content = %q, want raw first 12 bytes", string(data))
+	var decoded map[string]any
+	if err := common.Unmarshal(data, &decoded); err != nil {
+		t.Fatalf("audit content should be valid complete JSON, got %q: %v", string(data), err)
 	}
 }
 
